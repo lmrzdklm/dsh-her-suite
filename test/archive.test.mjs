@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   createBlankArchive, loadArchive, writeArchive, sealArchive, verifySeal,
   judgeAndApply, decayDynamics, renderCard, archiveDir, loadArchive as load,
+  topicsOf, decideBelief, closeExpectation,
 } from '../lib/archive-core.mjs'
 
 let pass = 0
@@ -34,14 +35,60 @@ t('角色能写日记，不能写身份（被拒并留痕）', () => withBase((b
   assert.equal(denials.length, 1)
 }))
 
-t('信念可提议、可更新，状态为 proposed', () => withBase((base) => {
+t('信念：角色默认只到候选（假设），有证据才降级不自动注入', () => withBase((base) => {
   createBlankArchive(base, 'xiaoyu', { now: 1 })
-  assert.equal(writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '主人说话直接' }, now: 2 }).ok, true)
+  const r = writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '主人说话直接' }, now: 2 })
+  assert.equal(r.ok, true)
+  assert.equal(r.reality, 'hypothesis')
   const a = load(base, 'xiaoyu')
   assert.equal(a.beliefs.length, 1)
-  assert.equal(a.beliefs[0].status, 'proposed')
-  assert.equal(writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { id: a.beliefs[0].id, text: '主人说话直接但会听解释', confidence: 0.8 }, now: 3 }).ok, true)
-  assert.equal(load(base, 'xiaoyu').beliefs[0].text, '主人说话直接但会听解释')
+  assert.equal(a.beliefs[0].status, 'candidate')
+  // 角色要写 fact 却没证据 → 降成假设
+  const f = writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '他昨天没回消息', reality: 'fact' }, now: 3 })
+  assert.equal(f.reality, 'hypothesis')
+  // 带证据的 fact 允许
+  const ev = writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '他今天说过累', reality: 'fact', evidence: '聊天记录 12-23 21:00' }, now: 4 })
+  assert.equal(ev.reality, 'fact')
+  assert.equal(ev.status, 'proposed')
+  // 更新 + 改判留痕
+  const id = a.beliefs[0].id
+  assert.equal(writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { id, text: '主人说话直接但会听解释', confidence: 0.8, reality: 'fact', evidence: '多次对话' }, now: 5 }).ok, true)
+  const b = load(base, 'xiaoyu').beliefs[0]
+  assert.equal(b.text, '主人说话直接但会听解释')
+  assert.equal(b.reality, 'fact')
+  const revs = readFileSync(join(archiveDir(base, 'xiaoyu'), 'revisions.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+  assert.equal(revs.length, 1)
+  assert.ok(revs[0].beforeHash && revs[0].afterHash)
+}))
+
+t('主人确认/否定信念；期待可关闭', () => withBase((base) => {
+  createBlankArchive(base, 'xiaoyu', { now: 1 })
+  writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '他其实想让我主动' }, now: 2 })
+  const id = load(base, 'xiaoyu').beliefs[0].id
+  assert.equal(decideBelief(base, 'xiaoyu', { beliefId: id, decision: 'confirm', actor: 'role', now: 3 }).ok, false)
+  assert.equal(decideBelief(base, 'xiaoyu', { beliefId: id, decision: 'confirm', actor: 'owner', now: 4 }).ok, true)
+  assert.equal(load(base, 'xiaoyu').beliefs[0].status, 'confirmed')
+  writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'expectation', data: { text: '下次一起看视频' }, now: 5 })
+  const eid = load(base, 'xiaoyu').expectations[0].id
+  assert.equal(closeExpectation(base, 'xiaoyu', { expectationId: eid, actor: 'role', now: 6 }).ok, true)
+  assert.equal(load(base, 'xiaoyu').expectations[0].status, 'done')
+}))
+
+t('话题坐标与主题闸：找不到话题就说不知道；假设/虚构不自动注入', () => withBase((base) => {
+  createBlankArchive(base, 'xiaoyu', { now: 1 })
+  assert.deepEqual(topicsOf('今天看视频学做菜'), ['日常', '学习', '兴趣'])
+  writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'journal', data: { text: '今天去超市买了饭' }, now: 2 })
+  writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'journal', data: { text: '昨晚梦见自己飞起来了', reality: 'fiction' }, now: 3 })
+  writeArchive(base, 'xiaoyu', { actor: 'role', layer: 'belief', data: { text: '他喜欢我猜的' }, now: 4 })
+  const all = renderCard(base, 'xiaoyu', { now: 5 })
+  assert.match(all, /今天去超市买了饭/)
+  assert.ok(!all.includes('昨晚梦见'), '虚构不自动注入')
+  assert.ok(!all.includes('他喜欢我猜的'), '假设不当事实注入')
+  assert.match(all, /另有 1 条拿不准/)
+  const off = renderCard(base, 'xiaoyu', { now: 5, cue: '股票涨了没' })
+  assert.match(off, /没有对应记录/)
+  const hit = renderCard(base, 'xiaoyu', { now: 5, cue: '今天买菜了吗' })
+  assert.match(hit, /今天去超市买了饭/)
 }))
 
 t('只有主人能封存；封存后身份不可改；校验能发现偷改', () => withBase((base) => {

@@ -12,7 +12,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   createBlankArchive, judgeAndApply, loadArchive, renderCard, sealArchive, verifySeal,
-  writeArchive, listArchives, archiveDir,
+  writeArchive, listArchives, archiveDir, decideBelief, closeExpectation,
 } from '../../lib/archive-core.mjs'
 
 export const name = 'dsh-her-archive'
@@ -64,6 +64,7 @@ export function readExternal() {
 export function apply(ctx, config = {}) {
   const base = config.archiveDir || DEFAULT_BASE
   const archiveId = config.archiveId || DEFAULT_ID
+  const shadow = Boolean(config.shadow)
   mkdirSync(base, { recursive: true })
 
   if (!loadArchive(base, archiveId)) {
@@ -92,6 +93,12 @@ export function apply(ctx, config = {}) {
               dynamics: (loadArchive(base, archiveId) || {}).dynamics,
               seal: verifySeal(base, archiveId),
             }, null, 2), 'utf8')
+            // 影子模式（学自状态总线影子层）：只记会注入什么，不改提示词
+            if (shadow) {
+              mkdirSync(join(DSH_HOME, 'her-archive'), { recursive: true })
+              writeFileSync(join(DSH_HOME, 'her-archive', 'shadow.jsonl'), JSON.stringify({ at: new Date().toISOString(), archiveId, card }) + '\n', { flag: 'a' })
+              return ''
+            }
           } catch { /* 忽略 */ }
           return card
         } catch { return '' }
@@ -112,6 +119,11 @@ export function apply(ctx, config = {}) {
           id: { type: 'string', description: '更新已有信念时的 id' },
           confidence: { type: 'number', description: '信念把握 0–1（belief）' },
           horizon: { type: 'string', description: '期待的时间范围（expectation）' },
+          expectationId: { type: 'string', description: '要关掉的期待 id（close-expectation）' },
+          reality: { type: 'string', description: '现实层：fact / speech / hypothesis / fiction（默认角色写信念记 hypothesis、日记记 speech）' },
+          evidence: { type: 'string', description: '证据出处（有证据角色才能记 fact）' },
+          topics: { type: 'array', items: { type: 'string' }, description: '主题坐标，不传会自动按关键词归类' },
+          cue: { type: 'string', description: 'status 时只看这条话题相关的档案；对不上会明说不知道' },
           pushes: { type: 'object', description: '情绪推力，如 {"mood":12,"anger":-5}（judge）' },
           input: { type: 'string', description: 'judge 针对的那句话/事件' },
           error: { type: 'string', description: 'judge 失败原因（留痕用）' },
@@ -131,12 +143,14 @@ export function apply(ctx, config = {}) {
         try {
           const action = String(args && args.action || '').trim()
           if (action === 'status') {
-            const card = renderCard(base, archiveId, { external: readExternal() })
+            const card = renderCard(base, archiveId, { external: readExternal(), cue: args.cue })
             return { ok: true, card, seal: verifySeal(base, archiveId) }
           }
-          if (action === 'journal') return writeArchive(base, archiveId, { actor: 'role', layer: 'journal', data: { text: args.text, kind: args.kind } })
-          if (action === 'belief') return writeArchive(base, archiveId, { actor: 'role', layer: 'belief', data: { id: args.id, text: args.text, confidence: args.confidence } })
-          if (action === 'expectation') return writeArchive(base, archiveId, { actor: 'role', layer: 'expectation', data: { text: args.text, horizon: args.horizon } })
+          const meta = { reality: args.reality, evidence: args.evidence, topics: args.topics }
+          if (action === 'journal') return writeArchive(base, archiveId, { actor: 'role', layer: 'journal', data: { ...meta, text: args.text, kind: args.kind } })
+          if (action === 'belief') return writeArchive(base, archiveId, { actor: 'role', layer: 'belief', data: { ...meta, id: args.id, text: args.text, confidence: args.confidence } })
+          if (action === 'expectation') return writeArchive(base, archiveId, { actor: 'role', layer: 'expectation', data: { ...meta, text: args.text, horizon: args.horizon } })
+          if (action === 'close-expectation') return closeExpectation(base, archiveId, { expectationId: args.expectationId, actor: 'role' })
           if (action === 'judge') {
             if (args.error) return { ...judgeAndApply(base, archiveId, { input: args.input, error: args.error }), action }
             if (!args.pushes || typeof args.pushes !== 'object') return { ok: false, error: 'judge 要么给 pushes，要么给 error' }
@@ -175,6 +189,9 @@ export function apply(ctx, config = {}) {
             if (action === 'identity') return reply(200, writeArchive(base, archiveId, { actor: 'owner', layer: 'identity', data: { text: payload.text } }))
             if (action === 'value') return reply(200, writeArchive(base, archiveId, { actor: 'owner', layer: 'value', data: { text: payload.text } }))
             if (action === 'seal') return reply(200, sealArchive(base, archiveId, { actor: 'owner' }))
+            if (action === 'confirm-belief') return reply(200, decideBelief(base, archiveId, { beliefId: payload.id, decision: 'confirm', actor: 'owner' }))
+            if (action === 'reject-belief') return reply(200, decideBelief(base, archiveId, { beliefId: payload.id, decision: 'reject', actor: 'owner' }))
+            if (action === 'close-expectation') return reply(200, closeExpectation(base, archiveId, { expectationId: payload.id, actor: 'owner' }))
             if (action === 'verify') return reply(200, verifySeal(base, archiveId))
             if (action === 'list') return reply(200, { ok: true, archives: listArchives(base) })
             if (action === 'blank') {

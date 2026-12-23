@@ -1,6 +1,6 @@
 {
   "name": "dsh-her-suite",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "把「凑出一个完整的她」的插件合成一个包：情感模拟 + 记忆内核 + 她的状态面板 + 学自 Alforiack 的档案层（权限封存 / 判断留痕 / 白板迁移）。",
   "license": "MIT",
   "type": "module",

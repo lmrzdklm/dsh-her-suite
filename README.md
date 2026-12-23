@@ -17,19 +17,34 @@
 四块共用同一个 `ctx`、同一份 `DSH_HOME`；原来的数据目录不变（`~/.dsh/endocrine`、`~/.dsh/xiaoyu-wake`），
 换成本包**不用搬数据**。
 
-## 学自 Alforiack 的三条（只借做法，没抄代码）
+## 学到的做法（只借思路，没抄别人的代码）
 
-Alforiack 是方寸心云作者的角色档案引擎（PolyForm Noncommercial 许可）。我们把它的思路落到自己插件上：
+### 来自 Alforiack 1.0（方寸心云，PolyForm Noncommercial）
+1. **判断与状态分开**（`judgeAndApply`）：判断只交「推力」`{mood:+12, anger:-5}`，不改身份、不读档案；
+   本机按时间衰减、上下限结算。判不出来（出错 / 超时 / 没结果）就**只做衰减**并在 `judgments.jsonl`
+   留 `ok:false` 记录，绝不编情绪。
+2. **封存与权限**（`writeArchive` / `sealArchive` / `verifySeal`）：`identity`、`value` 封存后只有主人能改；
+   角色可写日记、提信念、记期待。越权写入被拒并记 `denials.jsonl`；封存带哈希，偷改可查出。
+3. **白板迁移**（`createBlankArchive`）：空档案 + `MIGRATION.md`，角色自己写「我是谁、在意什么、相信什么、
+   在等什么、最近发生了什么」，写完由主人封存；封的是初始档案和权限表，不冻结以后的生活。
+4. **每类信息定规矩**：谁能写、何时写、哪些只能看，都写在权限表与 `reality`/`status` 字段里。
 
-1. **判断与状态分开**（`lib/archive-core.mjs` 的 `judgeAndApply`）
-   判断只交「推力」`{mood:+12, anger:-5}`，不改身份、不读档案；本机按时间衰减、上下限来结算。
-   判不出来（出错 / 超时 / 没结果）就**只做衰减**并在 `judgments.jsonl` 留一条 `ok:false` 记录，绝不编情绪。
-2. **封存与权限**（`writeArchive` / `sealArchive` / `verifySeal`）
-   档案分层：`identity`、`value` 封存后只有主人能改；角色可以写日记、提信念（先记「待确认」）、记期待。
-   越权写入被拒并记进 `denials.jsonl`；封存带哈希，被偷改可用一次校验发现。
-3. **白板迁移**（`createBlankArchive`）
-   新档案从空白开始并附 `MIGRATION.md`：角色自己写「我是谁、在意什么、相信什么、在等什么、最近发生了什么」，
-   写完由主人封存。封住的是初始档案和权限表，不是把状态冻住；以后照常记新的。
+### 来自佳佳海马体（我们此前评估后学来的两条）
+5. **现实层** `reality`：`fact / speech / hypothesis / fiction`。角色默认写不出「事实」——要写 `fact`
+   必须有 `evidence`；否则降成 `hypothesis`（候选）或 `speech`（自述）。假设与虚构**不自动注入**卡，
+   只报「另有 N 条拿不准」，等主人确认（`confirm-belief` / `reject-belief`）。
+6. **固定主题坐标** `topics`：日常/工作/学习/关系/家人/情绪/健康/钱/兴趣/未来，按关键词归类；
+   查档案带 `cue` 时只注入同主题条目，对不上就明说「没有对应记录，不确定就说不知道」，不硬编。
+
+### 来自 compact-suite / 类人记忆评估
+7. **证据分级与「不知道」**：每条信念带 `confidence`（<0.5 标〔拿不准〕）与 `evidence`；卡里明写
+   「拿不准或没证据时就说不知道」。
+8. **改判留痕**：每次改信念都在 `revisions.jsonl` 记前/后文本、状态、哈希，并记 `beforeHash/afterHash`。
+
+### 来自自家状态总线影子层的实践
+9. **影子模式**：`config.archive.shadow: true` 时只把「本来会注入的卡」写进 `shadow.jsonl`，不改提示词；
+   先看几天对得上再切 on。
+10. **统一状态快照**：每次注入顺手写 `state/snapshot.json`，把情绪读数、记忆规模、档案状态放在一份文件里对齐。
 
 ## 安装
 
@@ -68,6 +83,10 @@ MIGRATION.md      白板迁移指引
 | `belief` | 提一条信念（`status: proposed`）；带 `id` 可更新 |
 | `expectation` | 记一条在等的事 |
 | `judge` | 给一句话记情绪推力 `pushes`；带 `error` 则记一次失败留痕 |
+| `close-expectation` | 关掉一条已落地的期待（带 `expectationId`） |
+| `status` 可带 `cue` | 只看这条话题相关档案；对不上会明说不知道 |
+
+写日记/信念/期待还可以带 `reality`（现实层）、`evidence`（证据）、`topics`（主题坐标）。
 
 **主人通道**（本机 HTTP，`POST /her-archive`，JSON body）：
 
@@ -78,6 +97,9 @@ MIGRATION.md      白板迁移指引
 {"action":"verify"}
 {"action":"list"}
 {"action":"blank","id":"another","name":"另一个她"}
+{"action":"confirm-belief","id":"b-3"}
+{"action":"reject-belief","id":"b-4"}
+{"action":"close-expectation","id":"e-2"}
 ```
 
 `GET /her-archive` 可看当前档案卡与封存校验结果。
@@ -98,13 +120,14 @@ MIGRATION.md      白板迁移指引
           archiveId: xiaoyu
           archiveName: 她
           archiveDir: '/root/.dsh/her-archive'       # 默认值，可不写
+          shadow: false                              # true=只记不注入（影子验收）
 ```
 
 ## 测试
 
 ```bash
 npm test
-# test/archive.test.mjs  档案核心：权限/封存/判断留痕/白板/衰减 8/8
+# test/archive.test.mjs  档案核心：权限/封存/判断留痕/白板/衰减/现实层/主题闸 10/10
 # test/smoke-apply.mjs   隔离 HOME 里用 mock ctx 跑合并后的 apply（工具/提示词/路由齐全）
 ```
 
