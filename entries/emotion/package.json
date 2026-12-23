@@ -1,0 +1,64 @@
+{
+  "name": "dsh-emotion-sim",
+  "version": "0.20.0",
+  "type": "module",
+  "description": "DSH 情感模拟插件：Host 自动从用户消息/工具结果提取事件，事件 → 评价 → 状态 → 表现/动作；0–100 强度、全局与按对象状态、工作/闲聊模式、傲娇进度条、可调性格参数。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./model": "./model.mjs",
+    "./auto": "./auto.mjs",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "model.mjs",
+    "auto.mjs",
+    "will-link.mjs",
+    "presets.mjs",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/user-yechen/dsh-emotion-plugins.git"
+  },
+  "homepage": "https://github.com/user-yechen/dsh-emotion-plugins",
+  "bugs": {
+    "url": "https://github.com/user-yechen/dsh-emotion-plugins/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "emotion",
+    "affect",
+    "agency"
+  ],
+  "author": "user-yechen",
+  "license": "MIT"
+}

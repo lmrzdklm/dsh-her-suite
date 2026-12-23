@@ -1,0 +1,13 @@
+# dsh-her-suite bundle patch：一行插件承载四块（情绪 + 记忆 + 档案 + 状态面板）。
+# 数据默认仍在原来的位置（~/.dsh/endocrine、~/.dsh/xiaoyu-wake），换成这个包不需要搬数据。
+- insert:
+    - id: her-suite
+      name: 'dsh-her-suite'
+      config:
+        memory:
+          takeover: true
+          card: true
+          migrate: true
+        archive:
+          archiveId: xiaoyu
+          archiveName: 她

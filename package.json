@@ -1,0 +1,60 @@
+{
+  "name": "dsh-her-suite",
+  "version": "1.0.0",
+  "description": "把「凑出一个完整的她」的插件合成一个包：情感模拟 + 记忆内核 + 她的状态面板 + 学自 Alforiack 的档案层（权限封存 / 判断留痕 / 白板迁移）。",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client.js": "./client.js",
+    "./archive": "./entries/archive/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "entries",
+    "lib"
+  ],
+  "scripts": {
+    "test": "node test/archive.test.mjs && node test/smoke-apply.mjs",
+    "check": "node --check index.js && node --check client.js && node --check entries/archive/index.js && node --check lib/archive-core.mjs && node --check entries/emotion/index.js && node --check entries/memory/index.js && node --check entries/panel/lib/index.js"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "companion",
+    "emotion",
+    "memory",
+    "archive"
+  ],
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lmrzdklm/dsh-her-suite.git"
+  },
+  "homepage": "https://github.com/lmrzdklm/dsh-her-suite#readme",
+  "bugs": {
+    "url": "https://github.com/lmrzdklm/dsh-her-suite/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

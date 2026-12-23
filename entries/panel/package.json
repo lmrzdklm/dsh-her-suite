@@ -1,0 +1,59 @@
+{
+  "name": "local-her-panel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "她的状态",
+      "en": "Her status"
+    },
+    "icon": "heart",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "mood",
+          "icon": "heart",
+          "panel": "state"
+        }
+      ],
+      "panels": [
+        {
+          "id": "state",
+          "title": "她此刻",
+          "icon": "heart",
+          "placement": [
+            "session.tab",
+            "features"
+          ]
+        },
+        {
+          "id": "night",
+          "title": "夜间任务",
+          "icon": "clock",
+          "placement": [
+            "features"
+          ]
+        },
+        {
+          "id": "chat",
+          "title": "最近消息",
+          "icon": "chat",
+          "placement": [
+            "features"
+          ]
+        }
+      ]
+    }
+  }
+}
